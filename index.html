@@ -491,7 +491,7 @@ html[data-nav=again] .rise{animation-duration:220ms}
     o.connect(g); g.connect(d); o.start(t); o.stop(t + 0.34);
   }
   function snare(c, d, t, v) { noise(c, d, t, 0.16, 'bandpass', 1900, v, 0.8); tone(c, d, t, 190, 0.1, v * 0.5, 'triangle'); }
-  function shaper() { var s = new Float32Array(256); for (var i = 0; i < 256; i++) { var x = i / 128 - 1; s[i] = Math.tanh(x * 3.2); } return s; }
+  function shaper() { var s = new Float32Array(257); for (var i = 0; i < 257; i++) { var x = i / 128 - 1; s[i] = Math.tanh(x * 3.2); } return s; }
 
   // k=bumbo s=caixa h=chimbal o=chimbal aberto  ch=acordes  cs=passos dos acordes  ct=tipo  bs=passos do baixo  bt=tipo do baixo  sv=volume da caixa
   var STY = {
@@ -510,6 +510,8 @@ html[data-nav=again] .rise{animation-duration:220ms}
   function scheduleBar(c, d, t0, cfg, bi) {
     var step = 60 / cfg.bpm / 4, ch = cfg.ch[bi % cfg.ch.length], sv = cfg.sv || 0.5, i, t;
     var has = function (arr, s) { return arr.indexOf(s) >= 0; };
+    var dist = null;
+    if (cfg.ct === 'dist') { dist = c.createWaveShaper(); dist.curve = shaper(); var gg = c.createGain(); gg.gain.value = 0.35; dist.connect(gg); gg.connect(d); }  // um só distorcedor por compasso
     for (i = 0; i < 16; i++) {
       t = t0 + i * step;
       if (has(cfg.k, i)) kick(c, d, t, 0.9);
@@ -526,8 +528,7 @@ html[data-nav=again] .rise{animation-duration:220ms}
         else if (cfg.ct === 'strum') for (k = 0; k < ch.length; k++) tone(c, d, t + k * 0.014, mtof(ch[k]), 0.7, 0.07, 'triangle', 2600, 0.006);
         else if (cfg.ct === 'piano') for (k = 0; k < ch.length; k++) { tone(c, d, t, mtof(ch[k]), 1.6, 0.06, 'triangle', 2400, 0.01); tone(c, d, t, mtof(ch[k] + 12), 1.0, 0.025, 'sine'); }
         else if (cfg.ct === 'dist') {
-          var ws = c.createWaveShaper(); ws.curve = shaper(); var gg = c.createGain(); gg.gain.value = 0.35; ws.connect(gg); gg.connect(d);
-          [ch[0], ch[1]].forEach(function (m) { tone(c, ws, t, mtof(m), step * 1.9, 0.12, 'sawtooth', 2600, 0.004); });
+          [ch[0], ch[1]].forEach(function (m) { tone(c, dist, t, mtof(m), step * 1.9, 0.12, 'sawtooth', 2600, 0.004); });
         }
       }
     }

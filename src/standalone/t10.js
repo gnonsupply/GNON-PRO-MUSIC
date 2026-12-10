@@ -1,0 +1,32 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ['microphone'] });
+  const p = await ctx.newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto('file://' + process.cwd() + '/dist/index.html'); await p.waitForTimeout(800);
+  await p.locator('[role=checkbox]').tap();
+  await p.locator('input[name=name]').fill('Bia Nunes'); await p.locator('input[name=email]').fill('bia@x.com'); await p.locator('input[name=password]').fill('12345678');
+  await p.locator('button[type=submit]').tap(); await p.waitForTimeout(1200);
+  await p.evaluate(() => { location.hash = '#/feat'; }); await p.waitForTimeout(700);
+  console.log('feat sem faixa própria:', /Contramão/.test(await p.locator('#stage').innerText()));
+  // criar faixa Pop rapidamente
+  await p.evaluate(() => { location.hash = '#/criar'; }); await p.waitForTimeout(600);
+  await p.getByRole('button', { name: 'Pop' }).tap();
+  await p.getByRole('link', { name: /Cantar e gerar/ }).tap(); await p.waitForTimeout(600);
+  await p.getByRole('button', { name: 'Começar a cantar' }).tap();
+  await p.getByRole('button', { name: 'Terminar gravação' }).waitFor({ timeout: 9000 });
+  await p.waitForTimeout(3500);
+  await p.getByRole('button', { name: 'Terminar gravação' }).tap();
+  await p.waitForFunction(() => location.hash === '#/biblioteca', null, { timeout: 20000 });
+  await p.waitForTimeout(600);
+  await p.getByRole('link', { name: 'Enviar em Feat' }).first().tap(); await p.waitForTimeout(700);
+  const t = await p.locator('#stage').innerText();
+  console.log('feat com faixa própria:', /Acordei com a cidade/.test(t), /Privada · Pop/.test(t), /Prévia/.test(t));
+  await p.getByRole('button', { name: /Enviar para 2 feats/ }).tap(); await p.waitForTimeout(400);
+  await p.screenshot({ path: 'shots/70_feat_real.png' });
+  await p.getByRole('link', { name: /Enviado para 2 feats/ }).tap(); await p.waitForTimeout(700);
+  console.log('status após enviar:', /Em feat · Pop/.test(await p.locator('#stage').innerText()));
+  console.log(errs.join('|') || 'no errors');
+  await b.close();
+})();

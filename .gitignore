@@ -1,0 +1,7 @@
+node_modules/
+src/real/
+src/project/
+src/standalone/dist/
+src/standalone/shots/
+src/standalone/silencio.wav
+__pycache__/
