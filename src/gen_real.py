@@ -73,13 +73,20 @@ gen_app.HEAD = gen_app.HEAD.replace('</style>', (
     '.sc-in{animation:scIn 320ms cubic-bezier(.23,1,.32,1) both}\n.sc-out{animation:scOut 260ms cubic-bezier(.23,1,.32,1) both}\n'
     '@media (prefers-reduced-motion:reduce){.sh-in,.sc-in{animation:scIn 200ms ease both}.sh-out,.sc-out{animation:scOut 160ms ease both}}\n'
     '.pick{cursor:pointer}.pick:focus-within{outline:2px solid @ACC@;outline-offset:3px}\n'
+    'input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:44px;margin:0;cursor:pointer;--p:50%}\n'
+    'input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,@ACC@ var(--p),rgba(255,255,255,.18) var(--p))}\n'
+    'input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-11px;border-radius:50%;border:0;background:@ACC@;box-shadow:0 1px 8px rgba(0,0,0,.55)}\n'
+    'input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.18)}\n'
+    'input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:@ACC@}\n'
+    'input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:@ACC@;box-shadow:0 1px 8px rgba(0,0,0,.55)}\n'
+    'input[type=range]:focus-visible{outline:2px solid @ACC@;outline-offset:2px;border-radius:10px}\n'
     '[tabindex="-1"]:focus{outline:none}\n'
     '</style>'), 1)
 
 ICON = gen_app.ICON
 ICON['camera'] = '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.3-2h5.4L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/>'
 
-VERSION = 'v3'
+VERSION = 'v4'
 AVATAR_IMG = ('<sc-if value="{{ hasPhoto }}" hint-placeholder-val="{{ false }}"><img src="{{ photo }}" alt="" draggable="false" '
               'style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover"></sc-if>')
 
@@ -176,6 +183,14 @@ def screen_criar():
                  ('Modelo treinado com as suas gravações', 'A base toca enquanto você canta.')]:
         assert s.count(a) == 1, a
         s = s.replace(a, b)
+    j = s.index('<section class="rise" aria-labelledby="letra"')
+    s = s[:j] + (
+     '<section class="rise" aria-label="Levar para o FL Studio" style="--d:75ms;padding:0 20px">'
+     '<a class="press" href="AppDaw.dc.html" style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:@SURF@;color:@FG@;text-decoration:none">'
+     '<span aria-hidden="true" style="width:44px;height:44px;border-radius:50%;background:@SURF2@;color:@LAV@;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + svg_line('note', 22, '2') + '</span>'
+     '<span style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1"><span style="font:700 15px/1.2 @FONT@">Levar para o FL Studio</span>'
+     '<span style="font:400 13px/1.3 @FONT@;color:@MUTED@">Base em ZIP e áudio para MIDI</span></span>'
+     '<span aria-hidden="true" style="display:flex;color:@MUTED2@">' + svg_line('down', 20, '2').replace('<svg ', '<svg style="transform:rotate(-90deg)" ', 1) + '</span></a></section>') + s[j:]
     k = s.index('<div aria-hidden="true" style="position:absolute;left:0;right:0;bottom:0;height:190px')
     s = s[:k] + dock_fade(190) + (
      '<div class="dock" style="position:absolute;left:16px;right:16px;bottom:100px;z-index:4">'
@@ -520,11 +535,138 @@ def extra_perfil():
     e = e.replace(c, "primary: () => { if (visitor) this.setState({ follow: !follow }); else openEdit(); }")
     return e
 
+# ------------------------------------------------------------------ 3c · FL STUDIO (pacote ZIP + áudio -> MIDI)
+ICON['note'] = '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'
+ICON['dl'] = '<path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14"/>'
+
+def _seg(var, label):
+    return ('<div role="group" aria-label="' + label + '" style="display:flex;gap:8px"><sc-for list="{{ ' + var + ' }}" as="o" hint-placeholder-count="2">'
+            '<button type="button" class="press" aria-pressed="{{ o.on }}" onClick="{{ o.pick }}" style="flex:1;min-height:48px;border-radius:12px;background:{{ o.bg }};color:{{ o.fg }};font:700 14px/1.2 @FONT@;padding:0 10px;'
+            'transition:background-color 200ms var(--ease-out),color 200ms var(--ease-out),transform 120ms var(--ease-out)">{{ o.label }}</button></sc-for></div>')
+
+def _slider(label, lid, valtxt, onvar, val, lo, hi, extra=''):
+    return ('<div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:baseline;justify-content:space-between">'
+            '<label for="' + lid + '" style="font:700 15px/1.2 @FONT@">' + label + '</label><span class="mono" style="font:700 15px/1 @FONT@;color:@ACC@">' + valtxt + '</span></div>'
+            '<input id="' + lid + '" type="range" min="' + str(lo) + '" max="' + str(hi) + '" step="1" value="{{ ' + val + ' }}" onInput="{{ ' + onvar + ' }}" style="width:100%;--p:{{ ' + val + 'P }}%">' + extra + '</div>')
+
+def screen_daw():
+    card = 'border-radius:16px;background:@SURF@;padding:16px;display:flex;flex-direction:column;gap:14px'
+    btn = 'display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:54px;border-radius:14px;font:800 16px/1 @FONT@;transition:transform 120ms var(--ease-out),opacity 200ms var(--ease-out)'
+    return (
+     '<div class="nosb" style="position:absolute;top:0;left:0;width:390px;height:844px;overflow-y:auto;overflow-x:hidden">'
+     '<div style="position:relative;width:390px;padding:48px 0 56px;display:flex;flex-direction:column;gap:22px">'
+     '<header class="rise" style="--d:0ms;display:flex;align-items:center;justify-content:space-between;padding:0 8px">'
+     '<a class="press" href="AppCriar.dc.html" aria-label="Voltar ao Estúdio" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center">' + svg_line('down', 24, '2').replace('<svg ', '<svg style="transform:rotate(90deg)" ', 1) + '</a>'
+     '<h1 style="margin:0;font:700 17px/1 @FONT@">FL Studio</h1><span aria-hidden="true" style="width:44px"></span></header>'
+     '<p class="rise" style="--d:30ms;margin:0;padding:0 20px;font:400 15px/1.45 @FONT@;color:@MUTED@;text-wrap:pretty">Leve a base para o FL Studio ou outro programa de música: você baixa um pacote e arrasta para dentro do projeto.</p>'
+     # 1 · base
+     '<section class="rise" aria-labelledby="dbase" style="--d:60ms;display:flex;flex-direction:column;gap:12px;padding:0 20px">' + heading('1 · Base instrumental', 'dbase', 20) +
+     '<div style="' + card + '">'
+     '<div style="display:flex;flex-wrap:wrap;gap:0 2px;margin:0 -6px"><sc-for list="{{ styles }}" as="ch" hint-placeholder-count="8">'
+     '<button type="button" class="press" onClick="{{ ch.pick }}" aria-pressed="{{ ch.on }}" style="height:44px;display:flex;align-items:center;padding:0 3px"><span style="height:36px;padding:0 15px;border-radius:18px;display:flex;align-items:center;font:600 14px/1 @FONT@;background:{{ ch.bg }};color:{{ ch.fg }};transition:background-color 200ms var(--ease-out),color 200ms var(--ease-out)">{{ ch.label }}</span></button></sc-for></div>'
+     '<div role="group" aria-label="Tom" style="display:flex;align-items:center;gap:8px">'
+     '<button type="button" class="press" onClick="{{ trDown }}" aria-label="Tom mais grave" style="width:48px;height:48px;border-radius:50%;background:@SURF2@;font:600 24px/1 @FONT@;display:flex;align-items:center;justify-content:center">−</button>'
+     '<div style="flex:1;text-align:center" aria-live="polite"><div style="font:800 20px/1.15 @FONT@">{{ keyPt }}</div><div class="mono" style="font:500 13px/1.3 @FONT@;color:@MUTED@">{{ keyEn }} · {{ trText }}</div></div>'
+     '<button type="button" class="press" onClick="{{ trUp }}" aria-label="Tom mais agudo" style="width:48px;height:48px;border-radius:50%;background:@SURF2@;font:600 24px/1 @FONT@;display:flex;align-items:center;justify-content:center">+</button></div>'
+     + _slider('Andamento', 'dbpm', '{{ bpmText }}', 'onBpm', 'bpm', 60, 200) +
+     '<div style="display:flex;flex-direction:column;gap:8px"><span id="dbars" style="font:700 15px/1.2 @FONT@">Tamanho</span>' + _seg('barsOpts', 'Tamanho') + '</div>'
+     '</div>'
+     '<button type="button" class="press" onClick="{{ doZip }}" aria-busy="{{ zbusy }}" style="' + btn + ';background:@ACC@;color:@ACCINK@;opacity:{{ zO }}">' + svg_line('dl', 22, '2.2') + '<span>{{ zipLabel }}</span></button>'
+     '<p role="status" aria-live="polite" style="margin:0;font:500 13px/1.45 @FONT@;color:{{ zColor }};text-wrap:pretty">{{ zipMsg }}</p>'
+     '<p style="margin:0;font:400 13px/1.45 @FONT@;color:@MUTED2@;text-wrap:pretty">O ZIP tem o instrumental pronto, bateria, baixo e acordes separados, o arquivo MIDI e um passo a passo. No FL Studio, arraste o .mid para a lista de canais e escolha os seus próprios timbres.</p></section>'
+     # 2 · áudio -> MIDI
+     '<section class="rise" aria-labelledby="dmidi" style="--d:90ms;display:flex;flex-direction:column;gap:12px;padding:0 20px">' + heading('2 · Áudio para MIDI', 'dmidi', 20) +
+     '<p style="margin:0;font:400 14px/1.45 @FONT@;color:@MUTED@;text-wrap:pretty">Escolha uma gravação (sua voz cantando, um assobio, um instrumento) e baixe as notas em MIDI. A conversão acontece neste aparelho; o áudio não sai daqui.</p>'
+     '<sc-if value="{{ noMidi }}" hint-placeholder-val="{{ false }}"><p role="alert" style="margin:0;padding:14px 16px;border-radius:14px;background:@SURF@;font:500 14px/1.45 @FONT@;color:@CORAL@;text-wrap:pretty">Este recurso precisa que o app esteja aberto pelo endereço da internet (ou pelo servidor local do LEIA-ME), não pelo arquivo solto. Abra o endereço do GitHub Pages e tente de novo.</p></sc-if>'
+     '<sc-if value="{{ canMidi }}" hint-placeholder-val="{{ true }}"><div style="' + card + '">'
+     '<div style="display:flex;flex-direction:column;gap:8px"><span style="font:700 15px/1.2 @FONT@">O que tem no áudio</span>' + _seg('monoOpts', 'O que tem no áudio') + '</div>'
+     + _slider('Andamento do projeto', 'mbpm', '{{ mbpmText }}', 'onMbpm', 'mbpm', 60, 200) +
+     '<label for="gnon-audio" class="press pick" aria-disabled="{{ mbusy }}" style="' + btn + ';background:{{ pickBg }};color:{{ pickFg }};cursor:pointer;opacity:{{ pickO }}">' + svg_line('note', 22, '2.2') + '<span>{{ pickLabel }}</span></label>'
+     '<input id="gnon-audio" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac" onChange="{{ onAudio }}" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none">'
+     '<div aria-hidden="true" style="height:4px;border-radius:2px;background:@SURF2@;overflow:hidden;opacity:{{ barO }};transition:opacity 200ms var(--ease-out)"><div style="height:100%;width:{{ mpct }}%;background:@ACC@;transition:width 160ms linear"></div></div>'
+     '<sc-if value="{{ mErr }}" hint-placeholder-val="{{ false }}"><p role="alert" style="margin:0;font:600 14px/1.4 @FONT@;color:@CORAL@;text-wrap:pretty">{{ merr }}</p></sc-if>'
+     '<sc-if value="{{ hasRes }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:10px;padding-top:2px"><p role="status" aria-live="polite" style="margin:0;font:600 14px/1.45 @FONT@;text-wrap:pretty">{{ resText }}</p>'
+     '<button type="button" class="press" onClick="{{ saveMidi }}" style="' + btn + ';background:@SURF2@;color:@FG@">' + svg_line('dl', 22, '2.2') + '<span>Baixar MIDI (.mid)</span></button></div></sc-if>'
+     '</div></sc-if></section>'
+     # 3 · em preparação
+     '<section class="rise" aria-labelledby="dsoon" style="--d:120ms;display:flex;flex-direction:column;gap:10px;padding:0 20px">' + heading('Em preparação', 'dsoon', 20) +
+     '<div style="' + card + ';gap:12px">'
+     '<div style="display:flex;flex-direction:column;gap:3px"><span style="font:700 15px/1.2 @FONT@">Separar instrumental, voz principal e vozes de apoio</span><span style="font:400 13px/1.4 @FONT@;color:@MUTED@;text-wrap:pretty">Pede um processamento pesado que este aparelho não faz sozinho. Vai entrar junto com o plugin para o FL Studio.</span></div>'
+     '<div style="display:flex;flex-direction:column;gap:3px"><span style="font:700 15px/1.2 @FONT@">Criar músicas com as suas vozes</span><span style="font:400 13px/1.4 @FONT@;color:@MUTED@;text-wrap:pretty">Só com a sua voz ou com vozes que você tem permissão para usar.</span></div></div></section>'
+     '</div></div>')
+
+EXTRA_DAW = r'''
+    const STY = ['Trap', 'Funk', 'Sertanejo', 'Pagode', 'Pop', 'MPB', 'Rock', 'Gospel'];
+    const NN = ['Dó', 'Dó#', 'Ré', 'Mib', 'Mi', 'Fá', 'Fá#', 'Sol', 'Láb', 'Lá', 'Sib', 'Si'];
+    const nameOf = (p) => NN[p % 12] + (Math.floor(p / 12) - 1);
+    const sty = S.sty === undefined ? 0 : S.sty;
+    const style = STY[sty];
+    const tr = S.dtr || 0;
+    const bpm = S.dbpm || SVC.bpm(style);
+    const bars = S.dbars || 8;
+    const kn = SVC.keyName(style, tr);
+    const mono = S.mmono !== false;
+    const mbpm = S.mbpm || 120;
+    const seg = (on, label, pick) => ({ label: label, on: on ? 'true' : 'false', bg: on ? '@ACC@' : '@SURF2@', fg: on ? '@ACCINK@' : '@FG@', pick: pick });
+    const doZip = () => {
+      if (S.zbusy) return;
+      this.setState({ zbusy: true, zstep: 0, zerr: '', zdone: '' });
+      SVC.exportDaw(style, { bpm: bpm, tr: tr, bars: bars }, (i) => this.setState({ zstep: i + 1 }))
+        .then((r) => { SVC.saveFile(r.blob, r.name); this.setState({ zbusy: false, zdone: r.name }); })
+        .catch(() => this.setState({ zbusy: false, zerr: 'Não consegui montar o pacote. Tente de novo.' }));
+    };
+    if (!this._mn || this._mn.src !== S.mnotes || this._mn.mono !== mono) {
+      this._mn = { src: S.mnotes, mono: mono, out: S.mnotes ? (mono ? SVC.monoNotes(S.mnotes) : S.mnotes) : null };
+    }
+    const notes = this._mn.out;
+    const onAudio = (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!f || S.mbusy) return;
+      this.setState({ mbusy: true, mpct: 0, merr: '', mnotes: null, mname: '', msecs: 0 });
+      SVC.audioToMidi(f, { mono: false, bpm: 120 }, (p) => this.setState({ mpct: Math.round(Math.min(1, p) * 100) }))
+        .then((r) => this.setState({ mbusy: false, mpct: 100, mnotes: r.notes, msecs: r.seconds, mname: f.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 ._-]/g, '').trim().slice(0, 40) || 'audio' }))
+        .catch((er) => {
+          const n = er && er.name, m = er && er.message;
+          this.setState({ mbusy: false, mpct: 0, merr: n === 'TooLong' ? 'Esse áudio passa de 10 minutos. Corte um trecho menor e tente de novo.'
+            : m === 'lib' ? 'Não consegui carregar o conversor. Confira a internet e tente de novo.'
+            : n === 'EncodingError' || n === 'NotSupportedError' || /decod/i.test(m || '') ? 'Não consegui abrir esse áudio. Use um arquivo MP3, WAV, M4A ou OGG.'
+            : 'Não consegui converter esse áudio. Tente de novo.' });
+        });
+    };
+    const EXTRA = {
+      styles: STY.map((label, i) => ({ label: label, on: sty === i ? 'true' : 'false', bg: sty === i ? '@ACC@' : '@SURF2@', fg: sty === i ? '@ACCINK@' : '@FG@',
+        pick: () => this.setState({ sty: i, dtr: 0, dbpm: 0, zdone: '', zerr: '' }) })),
+      keyPt: kn.pt, keyEn: kn.en, trText: tr === 0 ? 'tom original' : (tr > 0 ? '+' + tr : String(tr)) + ' semitons',
+      trDown: () => this.setState({ dtr: Math.max(-6, tr - 1), zdone: '' }),
+      trUp: () => this.setState({ dtr: Math.min(6, tr + 1), zdone: '' }),
+      bpm: bpm, bpmP: Math.round((bpm - 60) / 140 * 100), bpmText: bpm + ' BPM',
+      onBpm: (e) => this.setState({ dbpm: Math.max(60, Math.min(200, parseInt(e.target.value, 10) || bpm)), zdone: '' }),
+      barsOpts: [8, 16].map((n) => seg(bars === n, n + ' compassos', () => this.setState({ dbars: n, zdone: '' }))),
+      doZip: doZip, zbusy: S.zbusy ? 'true' : 'false', zO: S.zbusy ? 0.6 : 1,
+      zipLabel: S.zbusy ? 'Gerando ' + Math.max(1, S.zstep || 1) + ' de 4…' : 'Baixar pacote (ZIP)',
+      zipMsg: S.zerr ? S.zerr : (S.zdone ? 'Pronto: ' + S.zdone + ' foi baixado. Procure na pasta Downloads, extraia e arraste para o FL Studio.' : (S.zbusy ? 'Montando o instrumental e as peças separadas…' : style + ' · ' + bpm + ' BPM · ' + kn.pt + ' · ' + bars + ' compassos')),
+      zColor: S.zerr ? '@CORAL@' : (S.zdone ? '@ACC@' : '@MUTED@'),
+      canMidi: !!SVC.canAudioToMidi, noMidi: !SVC.canAudioToMidi,
+      monoOpts: [seg(mono, 'Uma voz ou melodia', () => this.setState({ mmono: true })), seg(!mono, 'Vários sons juntos', () => this.setState({ mmono: false }))],
+      mbpm: mbpm, mbpmP: Math.round((mbpm - 60) / 140 * 100), mbpmText: mbpm + ' BPM', onMbpm: (e) => this.setState({ mbpm: Math.max(60, Math.min(200, parseInt(e.target.value, 10) || mbpm)) }),
+      onAudio: onAudio, mbusy: S.mbusy ? 'true' : 'false',
+      pickLabel: S.mbusy ? 'Analisando… ' + (S.mpct || 0) + '%' : (notes ? 'Escolher outro áudio' : 'Escolher áudio'),
+      pickBg: S.mbusy ? '@SURF2@' : '@ACC@', pickFg: S.mbusy ? '@MUTED@' : '@ACCINK@', pickO: 1,
+      mpct: S.mpct || 0, barO: S.mbusy ? 1 : 0,
+      mErr: !!S.merr, merr: S.merr || '',
+      hasRes: !!notes,
+      resText: !notes ? '' : (notes.length === 0
+        ? 'Não encontrei notas nesse áudio. Tente um trecho mais limpo, com menos ruído.'
+        : notes.length + (notes.length === 1 ? ' nota' : ' notas') + ' em ' + Math.round(S.msecs || 0) + ' s, de ' + nameOf(Math.min.apply(null, notes.map((n) => n.p))) + ' a ' + nameOf(Math.max.apply(null, notes.map((n) => n.p))) + '.'),
+      saveMidi: () => { if (notes && notes.length) SVC.saveFile(new Blob([SVC.midiFromNotes(notes, mbpm)], { type: 'audio/midi' }), (S.mname || 'audio') + '_' + mbpm + 'bpm.mid'); }
+    };'''
+
 SCREENS = [
  ('AppEntrar',     lambda: page(screen_entrar(), None, False, EXTRA_ENTRAR_REAL)),
  ('AppInicio',     lambda: page(screen_inicio(), 'home', True, EXTRA_INICIO, gen_app.LISTS_INICIO)),
  ('AppCriar',      lambda: page(screen_criar(), 'mic', False, EXTRA_CRIAR_REAL)),
  ('AppGravar',     lambda: page(screen_gravar(), None, False, EXTRA_GRAVAR)),
+ ('AppDaw',        lambda: page(screen_daw(), None, False, EXTRA_DAW)),
  ('AppBiblioteca', lambda: page(screen_biblioteca(), 'disc', True, EXTRA_BIBLIOTECA_REAL)),
  ('AppFeat',       lambda: page(screen_feat(), None, False, extra_feat())),
  ('AppPerfil',     lambda: page(screen_perfil(), 'user', True, extra_perfil())),

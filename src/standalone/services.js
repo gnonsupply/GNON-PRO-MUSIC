@@ -226,7 +226,8 @@
   svc.bpm = function (s) { return (STY[s] || STY.Pop).bpm; };
 
   function scheduleBar(c, d, t0, cfg, bi) {
-    var step = 60 / cfg.bpm / 4, ch = cfg.ch[bi % cfg.ch.length], sv = cfg.sv || 0.5, i, t;
+    var step = 60 / cfg.bpm / 4, ch = cfg.ch[bi % cfg.ch.length], sv = cfg.sv || 0.5, i, t, tr = cfg.tr || 0;
+    var mt = function (m) { return mtof(m + tr); };
     var has = function (arr, s) { return arr.indexOf(s) >= 0; };
     var dist = null;
     if (cfg.ct === 'dist') { dist = c.createWaveShaper(); dist.curve = shaper(); var gg = c.createGain(); gg.gain.value = 0.35; dist.connect(gg); gg.connect(d); }  // um só distorcedor por compasso
@@ -236,17 +237,17 @@
       if (has(cfg.s, i)) snare(c, d, t, sv);
       if (has(cfg.h, i)) noise(c, d, t, has(cfg.o, i) ? 0.12 : 0.04, 'highpass', 7500, i % 4 === 0 ? 0.16 : 0.09);
       if (has(cfg.bs, i)) {
-        if (cfg.bt === '808') tone(c, d, t, mtof(ch[0] - 24), step * 3.2, 0.55, 'sine', 400, 0.005);
-        else tone(c, d, t, mtof(ch[0] - 12), step * 1.8, 0.4, 'triangle', 700, 0.008);
+        if (cfg.bt === '808') tone(c, d, t, mt(ch[0] - 24), step * 3.2, 0.55, 'sine', 400, 0.005);
+        else tone(c, d, t, mt(ch[0] - 12), step * 1.8, 0.4, 'triangle', 700, 0.008);
       }
       if (has(cfg.cs, i)) {
         var k;
-        if (cfg.ct === 'pad') { if (i === 0) for (k = 0; k < ch.length; k++) tone(c, d, t, mtof(ch[k]), step * 15, 0.045, 'sawtooth', 1100, 0.18); }
-        else if (cfg.ct === 'pluck') tone(c, d, t, mtof(ch[(i / 2) % ch.length | 0] + 12), step * 2.6, 0.13, 'triangle', 3200, 0.006);
-        else if (cfg.ct === 'strum') for (k = 0; k < ch.length; k++) tone(c, d, t + k * 0.014, mtof(ch[k]), 0.7, 0.07, 'triangle', 2600, 0.006);
-        else if (cfg.ct === 'piano') for (k = 0; k < ch.length; k++) { tone(c, d, t, mtof(ch[k]), 1.6, 0.06, 'triangle', 2400, 0.01); tone(c, d, t, mtof(ch[k] + 12), 1.0, 0.025, 'sine'); }
+        if (cfg.ct === 'pad') { if (i === 0) for (k = 0; k < ch.length; k++) tone(c, d, t, mt(ch[k]), step * 15, 0.045, 'sawtooth', 1100, 0.18); }
+        else if (cfg.ct === 'pluck') tone(c, d, t, mt(ch[(i / 2) % ch.length | 0] + 12), step * 2.6, 0.13, 'triangle', 3200, 0.006);
+        else if (cfg.ct === 'strum') for (k = 0; k < ch.length; k++) tone(c, d, t + k * 0.014, mt(ch[k]), 0.7, 0.07, 'triangle', 2600, 0.006);
+        else if (cfg.ct === 'piano') for (k = 0; k < ch.length; k++) { tone(c, d, t, mt(ch[k]), 1.6, 0.06, 'triangle', 2400, 0.01); tone(c, d, t, mt(ch[k] + 12), 1.0, 0.025, 'sine'); }
         else if (cfg.ct === 'dist') {
-          [ch[0], ch[1]].forEach(function (m) { tone(c, dist, t, mtof(m), step * 1.9, 0.12, 'sawtooth', 2600, 0.004); });
+          [ch[0], ch[1]].forEach(function (m) { tone(c, dist, t, mt(m), step * 1.9, 0.12, 'sawtooth', 2600, 0.004); });
         }
       }
     }
@@ -389,9 +390,25 @@
 
   // ================= bases de exemplo (faixas da comunidade, sem vocal) =================
   var demoCache = {}, demoBusy = {}, DEMOSTY = { 'R&B': 'MPB', 'Eletrônica': 'Pop' };
-  svc.renderInstrumental = function (style) {
+  // variante do estilo: BPM novo, transposição em semitons e, se pedir, só uma peça (bateria, baixo ou acordes)
+  function variant(style, o) {
+    var c = Object.assign({}, STY[style] || STY.Pop); o = o || {};
+    if (o.bpm) c.bpm = Math.max(50, Math.min(220, Math.round(o.bpm)));
+    c.tr = Math.max(-12, Math.min(12, Math.round(o.tr || 0)));
+    if (o.part === 'bateria') { c.bs = []; c.cs = []; }
+    else if (o.part === 'baixo') { c.k = []; c.s = []; c.h = []; c.cs = []; }
+    else if (o.part === 'acordes') { c.k = []; c.s = []; c.h = []; c.bs = []; }
+    return c;
+  }
+  var KEYS = { Trap: [9, 1], Funk: [9, 1], Sertanejo: [7, 0], Pagode: [0, 0], Pop: [0, 0], MPB: [0, 0], Rock: [4, 1], Gospel: [0, 0] };
+  var PT = ['Dó', 'Dó#', 'Ré', 'Mib', 'Mi', 'Fá', 'Fá#', 'Sol', 'Láb', 'Lá', 'Sib', 'Si'], EN = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  svc.keyName = function (style, tr) {
+    var k = KEYS[style] || KEYS.Pop, pc = (((k[0] + (tr || 0)) % 12) + 12) % 12;
+    return { pt: PT[pc] + (k[1] ? ' menor' : ' maior'), en: EN[pc] + (k[1] ? 'm' : '') };
+  };
+  svc.renderInstrumental = function (style, o) {
     var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    var cfg = STY[style] || STY.Pop, bar = 60 / cfg.bpm * 4, sr = 44100, bars = 8, total = bar * bars;
+    var cfg = variant(style, o), bar = 60 / cfg.bpm * 4, sr = 44100, bars = (o && o.bars) || 8, total = bar * bars;
     var oc = new OAC(2, Math.ceil(total * sr), sr), i;
     var lim = oc.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 12; lim.connect(oc.destination);
     var g = oc.createGain(); g.gain.value = 0.55; g.connect(lim);
@@ -406,6 +423,162 @@
       svc.renderInstrumental(key).then(function (blob) { demoCache[key] = URL.createObjectURL(blob); G.refresh(); }).catch(function () { demoBusy[key] = false; });
     }
     return null;
+  };
+
+
+  // ================= arquivos para a DAW: MIDI, ZIP e exportação =================
+  function vlq(n) { var b = [n & 127]; n >>= 7; while (n > 0) { b.unshift((n & 127) | 128); n >>= 7; } return b; }
+  function u32(n) { return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+  function ascii(s) { var b = []; for (var i = 0; i < s.length; i++) b.push(s.charCodeAt(i) < 128 ? s.charCodeAt(i) : 63); return b; }
+  function meta(type, s) { var b = ascii(s); return [0xFF, type].concat(vlq(b.length), b); }
+  function trackChunk(ev) {
+    ev.sort(function (a, b) { return a.t - b.t || (a.o || 0) - (b.o || 0); });
+    var out = [], last = 0;
+    ev.forEach(function (e) { Array.prototype.push.apply(out, vlq(e.t - last)); Array.prototype.push.apply(out, e.d); last = e.t; });
+    out.push(0, 0xFF, 0x2F, 0x00);
+    return [0x4D, 0x54, 0x72, 0x6B].concat(u32(out.length), out);
+  }
+  function smf(tracks) { // formato 1, 480 pulsos por semínima
+    var out = [0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, (tracks.length >> 8) & 255, tracks.length & 255, 0x01, 0xE0];
+    tracks.forEach(function (t) { Array.prototype.push.apply(out, trackChunk(t)); });
+    return new Uint8Array(out);
+  }
+  function noteOnOff(list, ch, t, len, note, vel) {
+    note = Math.max(0, Math.min(127, Math.round(note))); vel = Math.max(1, Math.min(127, Math.round(vel)));
+    list.push({ t: t, o: 1, d: [0x90 | ch, note, vel] }, { t: t + Math.max(1, Math.round(len)), o: 0, d: [0x80 | ch, note, 0] });
+  }
+  function tempoEvents(bpm, name) {
+    return [{ t: 0, d: [0xFF, 0x51, 0x03].concat(u32(Math.round(60000000 / bpm)).slice(1)) }, { t: 0, d: [0xFF, 0x58, 0x04, 4, 2, 24, 8] }, { t: 0, d: meta(0x03, name) }];
+  }
+  // o mesmo padrão que o app toca, escrito como MIDI: bateria (canal 10), baixo e acordes
+  svc.midiFromPattern = function (style, o) {
+    o = o || {}; var cfg = variant(style, o), bars = o.bars || 8, ST = 120, tr = cfg.tr, step = 60 / cfg.bpm / 4;
+    var has = function (a, s) { return a.indexOf(s) >= 0; };
+    var drums = [{ t: 0, d: meta(0x03, 'Bateria') }], bass = [{ t: 0, d: meta(0x03, 'Baixo') }], chords = [{ t: 0, d: meta(0x03, 'Acordes') }];
+    var nextCs = function (i) { var n = 99; cfg.cs.forEach(function (c) { if (c > i && c < n) n = c; }); return n === 99 ? cfg.cs[0] + 16 : n; };
+    var nextBs = function (i) { var n = 99; cfg.bs.forEach(function (c) { if (c > i && c < n) n = c; }); return n === 99 ? cfg.bs[0] + 16 : n; };
+    for (var b = 0; b < bars; b++) {
+      var ch = cfg.ch[b % cfg.ch.length];
+      for (var i = 0; i < 16; i++) {
+        var t = (b * 16 + i) * ST;
+        if (has(cfg.k, i)) noteOnOff(drums, 9, t, ST / 2, 36, 112);
+        if (has(cfg.s, i)) noteOnOff(drums, 9, t, ST / 2, 38, 60 + (cfg.sv || 0.5) * 80);
+        if (has(cfg.h, i)) noteOnOff(drums, 9, t, ST / 2, has(cfg.o, i) ? 46 : 42, i % 4 === 0 ? 88 : 66);
+        if (has(cfg.bs, i)) noteOnOff(bass, 1, t, Math.min((cfg.bt === '808' ? 3.2 : 1.8), nextBs(i) - i) * ST, ch[0] + tr + (cfg.bt === '808' ? -24 : -12), 100);
+        if (has(cfg.cs, i)) {
+          var room = (nextCs(i) - i) * ST;
+          if (cfg.ct === 'pad') { if (i === 0) ch.forEach(function (m) { noteOnOff(chords, 2, t, 15 * ST, m + tr, 72); }); }
+          else if (cfg.ct === 'pluck') noteOnOff(chords, 2, t, Math.min(2.6 * ST, room), ch[(i / 2) % ch.length | 0] + 12 + tr, 88);
+          else if (cfg.ct === 'strum') ch.forEach(function (m, k) { noteOnOff(chords, 2, t + k * 4, Math.min(Math.max(1, Math.round(0.7 / step)) * ST, room) - k * 4, m + tr, 80); });
+          else if (cfg.ct === 'piano') ch.forEach(function (m) { var pl = Math.min(Math.max(1, Math.round(1.6 / step)) * ST, room); noteOnOff(chords, 2, t, pl, m + tr, 76); noteOnOff(chords, 2, t, pl * 0.6, m + 12 + tr, 50); });
+          else if (cfg.ct === 'dist') [ch[0], ch[1]].forEach(function (m) { noteOnOff(chords, 2, t, Math.min(1.9 * ST, room), m + tr, 96); });
+        }
+      }
+    }
+    return smf([tempoEvents(cfg.bpm, 'GNON ' + style), drums, bass, chords]);
+  };
+  // notas soltas (vindas do áudio) -> MIDI em um único trilho, no BPM do projeto
+  svc.midiFromNotes = function (notes, bpm) {
+    var k = (bpm / 60) * 480, tk = [{ t: 0, d: meta(0x03, 'Audio para MIDI') }];
+    notes.forEach(function (n) { noteOnOff(tk, 0, Math.round(n.t * k), Math.max(1, n.d * k), n.p, 40 + n.a * 87); });
+    return smf([tempoEvents(bpm, 'GNON audio'), tk]);
+  };
+
+  var CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u8) { var c = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  // ZIP sem compressão (os WAVs já são pesados e simples de abrir em qualquer Windows)
+  svc.zip = function (files) {
+    var te = new TextEncoder(), d = new Date(), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    var parts = [], central = [], off = 0;
+    files.forEach(function (f) {
+      var nm = te.encode(f.name), crc = crc32(f.data), h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, tm, true); h.setUint16(12, dt, true);
+      h.setUint32(14, crc, true); h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, tm, true); c.setUint16(14, dt, true);
+      c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      parts.push(new Uint8Array(h.buffer), nm, f.data); central.push(new Uint8Array(c.buffer), nm);
+      off += 30 + nm.length + f.data.length;
+    });
+    var csize = 0; central.forEach(function (u) { csize += u.length; });
+    var e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: 'application/zip' });
+  };
+
+  // pacote para o FL Studio: instrumental completo + cada peça em WAV + MIDI + leia-me
+  svc.exportDaw = function (style, o, onStep) {
+    o = o || {}; var cfg = variant(style, o), kn = svc.keyName(style, cfg.tr), bars = o.bars || 8;
+    var tag = 'GNON_' + style + '_' + cfg.bpm + 'bpm_' + kn.en.replace('#', 'sharp');
+    var jobs = [['instrumental_mix.wav', null], ['peca_bateria.wav', 'bateria'], ['peca_baixo.wav', 'baixo'], ['peca_acordes.wav', 'acordes']], files = [];
+    return jobs.reduce(function (p, j, idx) {
+      return p.then(function () { if (onStep) onStep(idx, jobs.length); return svc.renderInstrumental(style, { bpm: cfg.bpm, tr: cfg.tr, bars: bars, part: j[1] }); })
+        .then(function (blob) { return blob.arrayBuffer(); })
+        .then(function (ab) { files.push({ name: j[0], data: new Uint8Array(ab) }); });
+    }, Promise.resolve()).then(function () {
+      files.push({ name: 'instrumental.mid', data: svc.midiFromPattern(style, { bpm: cfg.bpm, tr: cfg.tr, bars: bars }) });
+      var txt = ['GNON PRO MUSIC - pacote para o FL Studio', '', 'Estilo: ' + style, 'Andamento: ' + cfg.bpm + ' BPM', 'Tom: ' + kn.pt + ' (' + kn.en + ')', 'Compassos: ' + bars + ' (4/4)', '',
+        'COMO USAR NO FL STUDIO',
+        '1. Defina o tempo do projeto em ' + cfg.bpm + ' BPM.',
+        '2. Arraste instrumental.mid para dentro do FL Studio: ele cria bateria, baixo e acordes em partes separadas. Escolha o timbre que quiser para cada uma.',
+        '3. Ou arraste os WAVs: instrumental_mix.wav (tudo junto) e peca_bateria / peca_baixo / peca_acordes (cada peça separada).',
+        '4. Grave a sua voz por cima, no mesmo tom (' + kn.en + ').', '',
+        'Os WAVs foram gerados com o mesmo motor do app (sintetizador simples). O MIDI serve para tocar com os seus próprios timbres.'].join('\r\n');
+      files.push({ name: 'LEIA-ME.txt', data: new TextEncoder().encode(txt) });
+      return { blob: svc.zip(files), name: tag + '.zip', files: files.map(function (f) { return f.name; }) };
+    });
+  };
+
+  // ================= áudio -> MIDI (Basic Pitch, da Spotify, roda no seu aparelho) =================
+  var bpLoad = null;
+  function loadBP() {
+    if (window.GNONBP) return Promise.resolve();
+    if (bpLoad) return bpLoad;
+    bpLoad = new Promise(function (res, rej) {
+      var sc = document.createElement('script'); sc.src = 'lib/basic-pitch.js';
+      sc.onload = res; sc.onerror = function () { bpLoad = null; rej(new Error('lib')); };
+      document.head.appendChild(sc);
+    });
+    return bpLoad;
+  }
+  svc.canAudioToMidi = /^https?:$/.test(location.protocol);
+  function monoNotes(ns) {
+    var keep = [], byAmp = ns.map(function (n) { return { t: n.t, d: n.d, p: n.p, a: n.a }; }).sort(function (a, b) { return b.a - a.a; });
+    byAmp.forEach(function (n) {
+      var clash = keep.some(function (k) { var ov = Math.min(k.t + k.d, n.t + n.d) - Math.max(k.t, n.t); return ov > 0.06 || ov > 0.5 * Math.min(k.d, n.d); });
+      if (!clash) keep.push(n);
+    });
+    keep.sort(function (a, b) { return a.t - b.t; });
+    for (var i = 0; i < keep.length - 1; i++) { if (keep[i].t + keep[i].d > keep[i + 1].t) keep[i].d = Math.max(0.03, keep[i + 1].t - keep[i].t); }
+    return keep;
+  }
+  svc.monoNotes = monoNotes;
+  svc.saveFile = function (blob, name) {
+    var u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
+    setTimeout(function () { try { a.remove(); URL.revokeObjectURL(u); } catch (e) {} }, 5000);
+  };
+  svc.audioToMidi = function (file, opt, onPct) {
+    opt = opt || {};
+    return loadBP().then(function () { return file.arrayBuffer(); }).then(function (ab) {
+      var c = new AC();
+      return c.decodeAudioData(ab).then(function (buf) { try { c.close(); } catch (e) {} return buf; });
+    }).then(function (buf) {
+      if (buf.duration > 600) throw Object.assign(new Error('longo'), { name: 'TooLong' });
+      // o modelo só aceita 22050 Hz mono: reamostra (e mistura os canais) no próprio navegador
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var oc = new OAC(1, Math.max(1, Math.ceil(buf.duration * 22050)), 22050), src = oc.createBufferSource();
+      src.buffer = buf; src.connect(oc.destination); src.start(0);
+      return oc.startRendering();
+    }).then(function (buf) {
+      var B = window.GNONBP, bp = new B.BasicPitch('lib/model/model.json'), fr = [], on = [], ct = [];
+      return bp.evaluateModel(buf, function (f, o, c) { Array.prototype.push.apply(fr, f); Array.prototype.push.apply(on, o); Array.prototype.push.apply(ct, c); }, function (p) { if (onPct) onPct(p); }).then(function () {
+        var ev = B.noteFramesToTime(B.outputToNotesPoly(fr, on, opt.onset || 0.5, opt.frame || 0.3, opt.minLen || 11));
+        var notes = ev.map(function (n) { return { t: n.startTimeSeconds, d: n.durationSeconds, p: n.pitchMidi, a: n.amplitude }; }).sort(function (a, b) { return a.t - b.t; });
+        if (opt.mono) notes = monoNotes(notes);
+        return { notes: notes, midi: svc.midiFromNotes(notes, opt.bpm || 120), seconds: buf.duration };
+      });
+    });
   };
 
   // ================= tracks para o player =================

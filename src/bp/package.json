@@ -1,0 +1,11 @@
+{
+  "name": "gnon-basic-pitch-bundle",
+  "private": true,
+  "description": "Gera lib/basic-pitch.js (Basic Pitch + TensorFlow.js) e copia o modelo para lib/model/",
+  "scripts": { "build": "node build.js" },
+  "dependencies": {
+    "@spotify/basic-pitch": "^1.0.1",
+    "@tensorflow/tfjs": "^4.22.0"
+  },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}

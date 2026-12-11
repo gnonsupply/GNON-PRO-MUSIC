@@ -12,6 +12,7 @@ SCREENS = [
     ('inicio', 'Início', 'AppInicio'),
     ('criar', 'Estúdio', 'AppCriar'),
     ('gravar', 'Cantar', 'AppGravar'),
+    ('daw', 'FL Studio', 'AppDaw'),
     ('biblioteca', 'Biblioteca', 'AppBiblioteca'),
     ('feat', 'Enviar em Feat', 'AppFeat'),
     ('perfil', 'Perfil', 'AppPerfil'),

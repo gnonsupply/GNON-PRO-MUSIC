@@ -23,7 +23,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   // abrir a edição
   await p.locator('nav a[aria-label="Perfil"]').tap(); await p.waitForTimeout(700);
   ok(/Adicione uma bio/.test(await body()), 'bio vazia mostra convite para escrever');
-  ok(/v3/.test(await body()), 'versão v3 aparece no Perfil');
+  ok(/GNON PRO MUSIC · v4/.test(await body()), 'versão v4 aparece no Perfil');
   await p.getByRole('button', { name: 'Editar perfil', exact: true }).tap(); await p.waitForTimeout(700);
   const dlg = p.getByRole('dialog', { name: 'Editar perfil' });
   ok(await dlg.isVisible(), 'folha "Editar perfil" abre');
